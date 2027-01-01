@@ -1,0 +1,4 @@
+sample,n,alpha,year_2012_pct,weather_light_rain_snow_pct,workingday_pct,temp_peak_c
+full sample,731,0.0484837,57.5229,-50.8052,4.16677,26.4111
+exclude 2012-10-29/30 (Hurricane Sandy),729,0.0383845,58.6309,-48.8741,4.50634,26.459
+exclude top-10 Cook distance days,721,0.0344491,58.3783,-45.3663,4.67034,26.3384

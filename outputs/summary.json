@@ -1,0 +1,271 @@
+{
+  "seed": 20261228,
+  "n": 731,
+  "date_min": "2011-01-01",
+  "date_max": "2012-12-31",
+  "missing_values": 0,
+  "cnt_mean": 4504.3488372093025,
+  "cnt_median": 4548.0,
+  "cnt_sd": 1937.2114516187676,
+  "cnt_min": 22,
+  "cnt_min_date": "2012-10-29",
+  "cnt_max": 8714,
+  "cnt_max_date": "2012-09-15",
+  "corr_temp_cnt": 0.6274940090334912,
+  "corr_atemp_temp": 0.9917015532294642,
+  "corr_humidity_cnt": -0.10065856213715625,
+  "corr_wind_cnt": -0.2345449974216703,
+  "group_means": {
+    "year_2011": {
+      "n": 365,
+      "mean": 3405.7616438356163,
+      "median": 3740.0
+    },
+    "year_2012": {
+      "n": 366,
+      "mean": 5599.934426229508,
+      "median": 5927.0
+    },
+    "winter": {
+      "n": 181,
+      "mean": 2604.1325966850827,
+      "median": 2209.0
+    },
+    "spring": {
+      "n": 184,
+      "mean": 4992.33152173913,
+      "median": 4941.5
+    },
+    "summer": {
+      "n": 188,
+      "mean": 5644.303191489362,
+      "median": 5353.5
+    },
+    "autumn": {
+      "n": 178,
+      "mean": 4728.162921348315,
+      "median": 4634.5
+    },
+    "clear": {
+      "n": 463,
+      "mean": 4876.7861771058315,
+      "median": 4844.0
+    },
+    "mist": {
+      "n": 247,
+      "mean": 4035.862348178138,
+      "median": 4040.0
+    },
+    "light_rain_snow": {
+      "n": 21,
+      "mean": 1803.2857142857142,
+      "median": 1817.0
+    },
+    "holiday": {
+      "n": 21,
+      "mean": 3735.0,
+      "median": 3351.0
+    },
+    "workingday": {
+      "n": 500,
+      "mean": 4584.82,
+      "median": 4582.0
+    },
+    "non_workingday": {
+      "n": 231,
+      "mean": 4330.168831168831,
+      "median": 4459.0
+    }
+  },
+  "ols_quadratic": {
+    "r2": 0.8513153583394084,
+    "adj_r2": 0.8488303782559445,
+    "press_rmse": 764.2484061568836,
+    "breusch_pagan_stat": 68.39582447889491,
+    "breusch_pagan_p": 6.384702306882048e-10,
+    "durbin_watson": 1.2095428677639959,
+    "resid_lag1_corr": 0.3948628647426855,
+    "max_cook_distance": 0.0969683596408984,
+    "max_cook_date": "2012-10-29"
+  },
+  "poisson": {
+    "pearson_dispersion": 114.2665524282312,
+    "aic": 96958.42629508759,
+    "bic": 97018.15367006433,
+    "loglik": -48466.21314754379
+  },
+  "negative_binomial": {
+    "alpha": 0.048483715325411125,
+    "pearson_dispersion": 0.7532121493279942,
+    "aic": 12030.428327608886,
+    "bic": 12094.750116045383,
+    "loglik": -6001.214163804443,
+    "lr_vs_poisson": 84929.9979674787,
+    "pct_change": {
+      "year_2012": 57.522878298284816,
+      "spring": 28.033746285785167,
+      "summer": 34.82439131354425,
+      "autumn": 45.55719202624322,
+      "holiday": -13.707669068805671,
+      "workingday": 4.16676739520121,
+      "weather_mist": -8.766355401243697,
+      "weather_light_rain_snow": -50.80524318130587,
+      "temp_c_minus20": 3.4060177352962073,
+      "temp_c_minus20_sq": -0.2608683451202354,
+      "humidity_per10": -5.149568639626445,
+      "wind_per10": -12.459691960267548
+    },
+    "temp_peak_c": 26.411139626185303,
+    "temp_peak_se": 0.6393376300994862,
+    "temp_peak_ci95": [
+      25.15803787119031,
+      27.664241381180297
+    ],
+    "temp_multiplier": {
+      "10c_vs_20c": 0.5509347326218201,
+      "20c_vs_10c": 1.815097035616437,
+      "peak_vs_20c": 1.113339506625217,
+      "30c_vs_peak": 0.9669161171423756,
+      "35c_vs_peak": 0.8247374653060556
+    }
+  },
+  "vif_max": {
+    "term": "summer",
+    "vif": 4.735643232302775
+  },
+  "model_comparison": [
+    {
+      "model": "OLS (linear temp)",
+      "in_sample_rmse": 815.3853309251781,
+      "in_sample_mae": 596.5669336003383,
+      "r2": 0.8225948391442248,
+      "adj_r2": 0.8198807129002561,
+      "aic": 11899.240225420064,
+      "bic": 11954.373186937062,
+      "cv_rmse": 833.0005192423318,
+      "cv_mae": 608.8987586104153,
+      "cv_mape_pct": 41.907556059031165
+    },
+    {
+      "model": "OLS (quadratic temp)",
+      "in_sample_rmse": 746.4708010017628,
+      "in_sample_mae": 555.7636156463476,
+      "r2": 0.8513153583394084,
+      "adj_r2": 0.8488303782559445,
+      "aic": 11772.139341004491,
+      "bic": 11831.866715981238,
+      "cv_rmse": 770.4028039163869,
+      "cv_mae": 572.0559098870982,
+      "cv_mape_pct": 42.587454078460674
+    },
+    {
+      "model": "log-OLS (quadratic temp)",
+      "in_sample_rmse": NaN,
+      "in_sample_mae": NaN,
+      "r2": 0.7826395574522391,
+      "adj_r2": 0.7790067923957306,
+      "aic": NaN,
+      "bic": NaN,
+      "cv_rmse": 736.9648526953451,
+      "cv_mae": 548.3121318598527,
+      "cv_mape_pct": 31.876378952346368
+    },
+    {
+      "model": "Poisson (quadratic temp)",
+      "in_sample_rmse": 665.5193681922857,
+      "in_sample_mae": 491.62788466983994,
+      "r2": NaN,
+      "adj_r2": NaN,
+      "aic": 96958.42629508759,
+      "bic": 97018.15367006433,
+      "cv_rmse": 684.9606203548758,
+      "cv_mae": 504.62545605815546,
+      "cv_mape_pct": 33.905900643252224
+    },
+    {
+      "model": "Negative binomial (quadratic temp)",
+      "in_sample_rmse": 687.6736091142528,
+      "in_sample_mae": 509.58662118640376,
+      "r2": NaN,
+      "adj_r2": NaN,
+      "aic": 12030.428327608886,
+      "bic": 12094.750116045383,
+      "cv_rmse": 703.1936623149678,
+      "cv_mae": 522.1320015938737,
+      "cv_mape_pct": 33.48756093124522
+    }
+  ],
+  "sensitivity": [
+    {
+      "sample": "full sample",
+      "n": 731,
+      "alpha": 0.048483715325411125,
+      "year_2012_pct": 57.522878298284816,
+      "weather_light_rain_snow_pct": -50.80524318130587,
+      "workingday_pct": 4.16676739520121,
+      "temp_peak_c": 26.411139626185303
+    },
+    {
+      "sample": "exclude 2012-10-29/30 (Hurricane Sandy)",
+      "n": 729,
+      "alpha": 0.038384457288915604,
+      "year_2012_pct": 58.630898300557696,
+      "weather_light_rain_snow_pct": -48.87409924426025,
+      "workingday_pct": 4.506336595238869,
+      "temp_peak_c": 26.4589678492556
+    },
+    {
+      "sample": "exclude top-10 Cook distance days",
+      "n": 721,
+      "alpha": 0.03444910342141305,
+      "year_2012_pct": 58.37826806665929,
+      "weather_light_rain_snow_pct": -45.3662927937567,
+      "workingday_pct": 4.670341203466721,
+      "temp_peak_c": 26.33837049793501
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario": "典型晴好工作日（2012 秋，25°C）",
+      "expected_cnt": 8209.944772632254,
+      "predictive_sd": 1810.0185563785499,
+      "approx_pi95_low": 4662.308402130297,
+      "approx_pi95_high": 11757.581143134212
+    },
+    {
+      "scenario": "同上但雾/多云",
+      "expected_cnt": 7490.2318356174865,
+      "predictive_sd": 1651.5446986214968,
+      "approx_pi95_low": 4253.2042263193525,
+      "approx_pi95_high": 10727.25944491562
+    },
+    {
+      "scenario": "同上但小雨雪等",
+      "expected_cnt": 4038.86236584553,
+      "predictive_sd": 891.5857035568138,
+      "approx_pi95_low": 2291.354386874175,
+      "approx_pi95_high": 5786.370344816885
+    },
+    {
+      "scenario": "同上但降温至 10°C",
+      "expected_cnt": 4083.868504546274,
+      "predictive_sd": 901.4956451215405,
+      "approx_pi95_low": 2316.9370401080546,
+      "approx_pi95_high": 5850.799968984493
+    },
+    {
+      "scenario": "同上但升温至 35°C",
+      "expected_cnt": 6806.360397085433,
+      "predictive_sd": 1500.9627669287063,
+      "approx_pi95_low": 3864.4733739051685,
+      "approx_pi95_high": 9748.247420265698
+    },
+    {
+      "scenario": "典型晴好节假日（2012 秋，25°C，非工作日）",
+      "expected_cnt": 6801.164027285044,
+      "predictive_sd": 1499.8185760171216,
+      "approx_pi95_low": 3861.5196182914856,
+      "approx_pi95_high": 9740.808436278601
+    }
+  ]
+}
