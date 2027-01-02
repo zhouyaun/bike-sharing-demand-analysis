@@ -144,7 +144,12 @@
       "bic": 11954.373186937062,
       "cv_rmse": 833.0005192423318,
       "cv_mae": 608.8987586104153,
-      "cv_mape_pct": 41.907556059031165
+      "cv_mape_pct": 41.907556059031165,
+      "ts_cv_rmse": 1150.3294892628473,
+      "ts_cv_mae": 905.1285464345389,
+      "n_test_days": 293,
+      "test_period_start": "2012-03-14",
+      "test_period_end": "2012-12-31"
     },
     {
       "model": "OLS (quadratic temp)",
@@ -156,7 +161,12 @@
       "bic": 11831.866715981238,
       "cv_rmse": 770.4028039163869,
       "cv_mae": 572.0559098870982,
-      "cv_mape_pct": 42.587454078460674
+      "cv_mape_pct": 42.587454078460674,
+      "ts_cv_rmse": 1043.5810488369739,
+      "ts_cv_mae": 815.3588337038692,
+      "n_test_days": 293,
+      "test_period_start": "2012-03-14",
+      "test_period_end": "2012-12-31"
     },
     {
       "model": "log-OLS (quadratic temp)",
@@ -168,7 +178,12 @@
       "bic": NaN,
       "cv_rmse": 736.9648526953451,
       "cv_mae": 548.3121318598527,
-      "cv_mape_pct": 31.876378952346368
+      "cv_mape_pct": 31.876378952346368,
+      "ts_cv_rmse": 1428.885178824281,
+      "ts_cv_mae": 1118.4618173244896,
+      "n_test_days": 293,
+      "test_period_start": "2012-03-14",
+      "test_period_end": "2012-12-31"
     },
     {
       "model": "Poisson (quadratic temp)",
@@ -180,7 +195,12 @@
       "bic": 97018.15367006433,
       "cv_rmse": 684.9606203548758,
       "cv_mae": 504.62545605815546,
-      "cv_mape_pct": 33.905900643252224
+      "cv_mape_pct": 33.905900643252224,
+      "ts_cv_rmse": 1167.8713165695965,
+      "ts_cv_mae": 896.4757713596813,
+      "n_test_days": 293,
+      "test_period_start": "2012-03-14",
+      "test_period_end": "2012-12-31"
     },
     {
       "model": "Negative binomial (quadratic temp)",
@@ -192,9 +212,15 @@
       "bic": 12094.750116045383,
       "cv_rmse": 703.1936623149678,
       "cv_mae": 522.1320015938737,
-      "cv_mape_pct": 33.48756093124522
+      "cv_mape_pct": 33.48756093124522,
+      "ts_cv_rmse": 1297.2815885063123,
+      "ts_cv_mae": 1004.4010177378553,
+      "n_test_days": 293,
+      "test_period_start": "2012-03-14",
+      "test_period_end": "2012-12-31"
     }
   ],
+  "time_series_cv_note": "Expanding-window CV (train on past, test on next block); shuffled 5-fold CV is interpolation only and optimistic under autocorrelation.",
   "sensitivity": [
     {
       "sample": "full sample",
@@ -226,42 +252,42 @@
   ],
   "scenarios": [
     {
-      "scenario": "典型晴好工作日（2012 秋，25°C）",
+      "scenario": "Typical clear working day (autumn 2012, 25C)",
       "expected_cnt": 8209.944772632254,
       "predictive_sd": 1810.0185563785499,
       "approx_pi95_low": 4662.308402130297,
       "approx_pi95_high": 11757.581143134212
     },
     {
-      "scenario": "同上但雾/多云",
+      "scenario": "Same, but mist/cloud",
       "expected_cnt": 7490.2318356174865,
       "predictive_sd": 1651.5446986214968,
       "approx_pi95_low": 4253.2042263193525,
       "approx_pi95_high": 10727.25944491562
     },
     {
-      "scenario": "同上但小雨雪等",
+      "scenario": "Same, but light rain/snow",
       "expected_cnt": 4038.86236584553,
       "predictive_sd": 891.5857035568138,
       "approx_pi95_low": 2291.354386874175,
       "approx_pi95_high": 5786.370344816885
     },
     {
-      "scenario": "同上但降温至 10°C",
+      "scenario": "Same, but 10C",
       "expected_cnt": 4083.868504546274,
       "predictive_sd": 901.4956451215405,
       "approx_pi95_low": 2316.9370401080546,
       "approx_pi95_high": 5850.799968984493
     },
     {
-      "scenario": "同上但升温至 35°C",
+      "scenario": "Same, but 35C",
       "expected_cnt": 6806.360397085433,
       "predictive_sd": 1500.9627669287063,
       "approx_pi95_low": 3864.4733739051685,
       "approx_pi95_high": 9748.247420265698
     },
     {
-      "scenario": "典型晴好节假日（2012 秋，25°C，非工作日）",
+      "scenario": "Typical clear holiday (autumn 2012, 25C, non-working day)",
       "expected_cnt": 6801.164027285044,
       "predictive_sd": 1499.8185760171216,
       "approx_pi95_low": 3861.5196182914856,

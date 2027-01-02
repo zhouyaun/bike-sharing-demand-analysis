@@ -1,456 +1,133 @@
 # Bike Sharing Demand Analysis
 
-## 共享单车日租量需求分析：天气与日历因素如何影响租车需求
+**How do weather and calendar factors relate to daily bike-share rentals,
+and how much can we trust the estimates?**
 
-> 用负二项回归量化温度、天气、季节与日历因素对每日租量的影响，
-> 并把结论翻译成可执行的车辆投放与调度建议。
+[中文说明](README.zh-CN.md) · [Data dictionary](DATA_DICTIONARY.md) ·
+[Data source & licence](data/README.md)
 
-**English abstract.** Using 731 days of Capital Bikeshare data from Washington,
-D.C. (2011–2012, UCI Bike Sharing dataset), I model daily rental counts as a
-function of weather and calendar variables. Because the count outcome is
-strongly overdispersed (Poisson Pearson dispersion ≈ 114.3), a negative
-binomial (NB2) regression is used as the main model, benchmarked against OLS,
-log-OLS and Poisson with fixed-seed five-fold cross-validation. Demand rises
-with temperature up to a peak of about 26.4 °C (95% CI 25.2–27.7 °C) and then
-declines; light rain/snow is associated with roughly 51% lower rentals than
-clear weather, mist/cloud with about 9% lower, and each additional 10 km/h of
-wind with about 12% lower rentals, holding other variables fixed. The project
-emphasises leakage control, collinearity and residual diagnostics, sensitivity
-checks for extreme-weather days, and honest limits on causal and forecasting
-claims.
+> Personal learning project by Zhou Yuan (applied statistics student).
+> Code and documentation were organised with AI assistance; all numbers
+> below come from running `src/analysis.py` on the committed data and were
+> reviewed by the author. This is an associational analysis of one city's
+> 2011–2012 data — not a causal estimate and not a production forecast.
 
-作者：周缘（应用统计专业学生）｜工具：Python（pandas / numpy / scipy / matplotlib）
+## Key findings (negative binomial main model, other variables held fixed)
 
----
+| Finding | Estimate | Uncertainty / caveat |
+|---|---|---|
+| Temperature peak | ≈ **26.4 °C** | 95% CI 25.2–27.7 °C (delta method) |
+| Light rain/snow vs clear | **−50.8%** rentals | 95% CI −56.0% to −45.0%; only 21 such days |
+| Mist/cloud vs clear | **−8.8%** | 95% CI −12.6% to −4.8% |
+| Humidity +10 pp | **−5.1%** | 95% CI −6.7% to −3.6% |
+| Wind +10 km/h | **−12.5%** | 95% CI −15.4% to −9.4% |
+| Holiday vs not | **−13.7%** | 95% CI −21.9% to −4.7%; only 21 holidays |
+| Working day | **+4.2%** | 95% CI +0.5% to +8.0%; weak evidence (p = 0.025) |
+| 2012 vs 2011 | **+57.5%** | Absorbs system growth (users/stations/fleet); do not extrapolate as a pure time trend |
 
-## 业务问题
+Full coefficients with standard errors and CIs:
+[`outputs/coefficients_negative_binomial.csv`](outputs/coefficients_negative_binomial.csv).
 
-共享单车运营每天都要回答三个问题：
+![Daily rentals](outputs/fig1_time_series.svg)
+![Model effects and temperature curve](outputs/fig3_nb_effects.svg)
 
-1. **投放多少车？** 投少了高峰时段无车可借、损失订单；投多了调度与维护成本上升。
-2. **什么天气要提前调整？** 降雨、高湿、大风会把需求压到什么程度，是否值得提前
-   减少投放、把运维人力转到检修？
-3. **增长是趋势还是天气？** 2012 年租量明显高于 2011 年，这里面有多少是系统
-   本身的增长（用户、站点、车辆规模），有多少只是天气与季节构成不同？
+## Data
 
-这与互联网/电商运营中的需求分析是同一类问题：订单量同样受天气、节假日、
-星期与大促日历影响，分析目标都是**把可提前预知的因素量化成乘数效应，
-用于备货/排班/投放决策**，同时分清相关与因果、点预测与不确定性。
+- UCI *Bike Sharing* dataset, Capital Bikeshare (Washington, D.C.),
+  731 daily records, 2011-01-01 to 2012-12-31, no missing values.
+  DOI [10.24432/C5W894](https://doi.org/10.24432/C5W894), CC BY 4.0.
+- Outcome `cnt` = daily rentals (mean 4,504, median 4,548, range 22–8,714).
+- **Leakage control:** `casual` and `registered` sum exactly to `cnt`, so
+  they are excluded as predictors. Feels-like temperature (`atemp`,
+  r = 0.992 with temperature) is also dropped to avoid collinearity.
+- Season coding was verified against month (1 = winter … 4 = autumn),
+  which contradicts the dataset's own readme — see `data/README.md`.
+- One implausible record (humidity = 0 on 2011-03-10) is retained and
+  flagged; sensitivity checks below cover extreme days.
 
-本项目要回答的是：**在控制其他因素后，温度、天气、湿度、风速、季节、
-节假日与工作日各自与日租量有多强的关联？这种关联的形状（尤其温度）是什么？
-结论对极端天气日是否稳健？**
+## Methods
 
-## 关键发现速览
+Five models with the same covariates (year, season, holiday, working day,
+weather, temperature centred at 20 °C and its square, humidity, wind):
+OLS (linear / quadratic temperature), log-OLS (Duan smearing correction),
+Poisson, and negative binomial (NB2).
 
-| 发现 | 数字（负二项主模型，控制其他变量） |
-|---|---|
-| 温度存在峰值 | 约 **26.4°C**（95% CI 25.2–27.7°C）；10°C→20°C 租量约 **+81.5%**，20°C→峰值约 +11.3%，35°C 比峰值约 **−17.5%** |
-| 小雨雪等天气打击最大 | 相对晴/少云约 **−50.8%**（仅 21 天，估计需谨慎） |
-| 雾/多云 | 相对晴/少云约 **−8.8%** |
-| 湿度、风速 | 湿度每 +10 个百分点约 **−5.1%**；风速每 +10 km/h 约 **−12.5%** |
-| 年度增长 | 2012 年相对 2011 年约 **+57.5%**（吸收了用户/站点/车辆扩张，不能当作纯时间趋势外推） |
-| 日历效应 | 节假日约 **−13.7%**（仅 21 天）；工作日约 **+4.2%**（p = 0.025，证据较弱，见下文） |
-| 季节（同温度下） | 相对冬季：春 +28.0%、夏 +34.8%、秋 +45.6%（条件效应，与原始均值排序不同，见结果部分） |
-| 为什么用负二项 | Poisson 离散度 ≈ **114.3**，严重过度离散；负二项 α = 0.0485，AIC 从 96,958 降到 **12,030** |
+- **Why negative binomial:** the Poisson Pearson dispersion is ≈ **114.3**
+  (≫ 1, severe overdispersion), so Poisson standard errors would be far
+  too small. NB estimates α = 0.0485 (dispersion ≈ 0.75) and improves AIC
+  from 96,958 to **12,030**.
+- **Diagnostics:** max VIF 4.74; OLS Breusch–Pagan p < 0.001
+  (heteroskedasticity); Durbin–Watson 1.21 and residual lag-1 correlation
+  0.395 (positive autocorrelation — see Limitations); max Cook's distance
+  0.097 on 2012-10-29 (Hurricane Sandy), retained as a real event.
+- **Sensitivity:** excluding the Sandy days or the top-10 Cook's-distance
+  days moves the rain estimate from −50.8% to −48.9% / −45.4% and the
+  temperature peak stays at 26.3–26.5 °C
+  ([`outputs/sensitivity_analysis.csv`](outputs/sensitivity_analysis.csv)).
 
-![日租量时间序列](outputs/fig1_time_series.svg)
+### Validation: shuffled CV vs time-series CV (important)
 
-![负二项模型效应与温度曲线](outputs/fig3_nb_effects.svg)
+| Model | Shuffled 5-fold CV RMSE | Expanding-window CV RMSE |
+|---|---|---|
+| OLS (linear temp) | 833 | 1,150 |
+| OLS (quadratic temp) | 770 | **1,044** |
+| log-OLS | 737 | 1,429 |
+| Poisson | 685 | 1,168 |
+| Negative binomial | 703 | 1,297 |
 
-## 数据来源
+Shuffled k-fold on time-ordered data leaks neighbouring days across the
+train/test boundary and measures *interpolation*, so it is optimistic.
+The expanding-window evaluation (train on the past, test on the next
+block; test period 2012-03-14 to 2012-12-31, 293 days) is the honest
+forward-looking estimate — and it is much worse, mainly because the
+2011→2012 level shift (+57.5%) cannot be learned from mostly-2011
+training data. Conclusion: this model is defensible for **explaining
+conditional associations** (effect sizes with CIs), not for forecasting
+future demand levels without recent data and a trend/growth component.
+Covariates are same-day weather, so even the time-series CV assumes
+weather is known, not forecast.
 
-- 数据集：**Bike Sharing**，UCI Machine Learning Repository，
-  <https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset>，
-  DOI [10.24432/C5W894](https://doi.org/10.24432/C5W894)，
-  许可 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
-- 范围：华盛顿特区 Capital Bikeshare，2011-01-01 至 2012-12-31 的日度数据，
-  共 **731 天**，无缺失值；目标变量 `cnt` 为当日总租量（辆次），
-  均值 4,504，中位数 4,548，标准差 1,937，范围 22–8,714。
-- 引用：Fanaee-T, H. (2013). *Bike Sharing* [Dataset]. UCI Machine Learning
-  Repository. 原始研究：Fanaee-T & Gama (2013),
-  *Progress in Artificial Intelligence*, doi:10.1007/s13748-013-0040-3。
-- 字段说明、归一化变量还原（温度 ×41、体感温度 ×50、湿度 ×100、风速 ×67）
-  以及三处数据核对结论，见 [`data/README.md`](data/README.md)。
+## Limitations
 
-数据处理中三个刻意的决定：
+- **Not causal:** no price, promotions, station density, fleet supply or
+  competitor variables; rentals are also capped by available bikes.
+  Coefficients are conditional associations.
+- **Autocorrelation:** NB standard errors are model-based and do not
+  account for serial correlation (DW = 1.21), so CIs are likely somewhat
+  too narrow. HAC / Newey–West or block-bootstrap SEs are a next step.
+- **Small cells:** light rain/snow (21 days) and holidays (21 days)
+  estimates are imprecise; scenario prediction intervals in
+  `outputs/scenario_predictions.csv` are wide and can exceed the observed
+  maximum — treat them as uncertainty illustrations, not plans.
+- **External validity:** one city, 2011–2012, pre-e-bike era. Re-estimate
+  on recent local data before operational use.
+- MAPE is reported only for reference: it explodes on near-zero days
+  (minimum 22 rentals).
 
-1. **排除目标泄漏。** `casual`（临时用户）与 `registered`（注册用户）之和恒等于
-   `cnt`，把它们放入模型等于用答案预测答案。本项目只用它们校验恒等式
-   （731 天全部成立），不作自变量。
-2. **温度与体感温度只留一个。** `temp` 与 `atemp` 相关系数高达 **0.992**，
-   同时放入会让两者系数互相抵消、难以解释。保留更易获取与预报的实际温度。
-3. **季节编码以数据为准。** 数据集说明文本的季节编码与实际月份分布矛盾；
-   用月份交叉表核对后确认为 1 = 冬、2 = 春、3 = 夏、4 = 秋
-   （细节见 `data/README.md`）。这类“说明与数据不一致”如果不核对，
-   季节结论会整体错位。
-
-另外发现 2011-03-10 湿度记录为 0%，疑似缺失填 0；主分析保留该行，
-并通过敏感性分析确认结论不依赖个别极端日（见下文）。
-
-## 方法
-
-### 探索性分析
-
-先看原始关系：租量与温度相关 0.63、与湿度 −0.10、与风速 −0.23；
-原始分组均值上，夏季日均 5,644 辆次约为冬季 2,604 的 2.2 倍，
-晴/少云日均 4,877、雾/多云 4,036、小雨雪等仅 1,803（21 天），
-2012 年日均 5,600 比 2011 年 3,406 高约 64%。但这些原始差异混杂了
-温度、季节与年份构成，必须用多变量模型拆开（见 `outputs/fig2_exploratory.svg`）。
-
-### 模型设定
-
-统一的设计矩阵（参照组：2011 年、冬季、非节假日、非工作日、晴/少云）：
-
-```
-租量 ~ 2012年 + 季节(春/夏/秋) + 节假日 + 工作日
-     + 天气(雾/多云, 小雨雪等) + (温度-20) + (温度-20)^2
-     + 湿度/10 + 风速/10
-```
-
-- 温度以 20°C 为中心并加入二次项，允许“升温促进骑行、过热抑制骑行”的倒 U 形，
-  同时降低一次项与二次项的相关；湿度、风速以 10 个单位计，系数可直接读作
-  “每增加 10 个百分点 / 10 km/h”的效应。
-- 对比四个模型：**OLS（线性温度）**、**OLS（二次温度）**、**log-OLS**、
-  **Poisson**、**负二项 NB2**（Var = μ + αμ²）。模型用 scipy 优化手写估计，
-  标准误口径逐项标注：OLS 用 HC1 稳健标准误，Poisson 用三明治稳健标准误，
-  负二项用观测信息矩阵的模型型标准误。
-- 模型比较用**固定随机种子（20261228）的随机五折交叉验证**，统一在原始租量
-  尺度比较 RMSE/MAE（log-OLS 用 Duan smearing 校正还原尺度）。
-  需要强调：随机分折会让相邻日期同时进入训练与测试集，存在时间泄漏，
-  因此 CV 只用于同一口径下的相对比较，**不是未来预测精度的估计**。
-
-### 为什么主模型是负二项
-
-日租量是计数变量且方差远大于均值：均值 4,504、方差约 375 万。
-Poisson 假设 Var = μ，拟合后 Pearson 离散度高达 **114.3**（理想值约 1），
-说明其方差假设严重不成立，基于它的置信区间会窄得不真实。
-负二项允许 Var = μ + αμ²，估计 α = **0.0485**：当 μ = 4,504 时，
-预测标准差约 990 辆次，与数据实际波动量级一致；其 Pearson 离散度降到 0.75，
-AIC 12,030 远低于 Poisson 的 96,958，似然比统计量约 84,930。
-OLS 虽然 R² 达 0.85，但残差明显异方差（Breusch-Pagan p ≈ 6.4×10⁻¹⁰），
-且可能给出负的预测租量。因此本项目以负二项作**效应解释与不确定性量化**的主模型，
-OLS/Poisson 作为对照（一个诚实的细节：随机五折 CV 中 Poisson 的点预测
-RMSE 略优于负二项，原因与取舍见下文与面试问答）。
-
-### 诊断
-
-- **共线性（VIF）：** 最大 VIF 为夏季 4.74，其次温度一次项 3.45，
-  均低于常用警戒线 5–10。季节与温度共享信息是预期之内的：季节系数应理解为
-  “同温度下”的季节差异（如日照时长、出行习惯），温度系数是控制季节后的效应。
-- **异方差：** OLS 残差 Breusch-Pagan 统计量 68.4，p ≈ 6.4×10⁻¹⁰，
-  故 OLS 报告 HC1 稳健标准误；计数模型用对数连接与均值-方差关系从结构上处理。
-- **自相关：** OLS 残差 Durbin-Watson = 1.21，一阶自相关约 0.39。
-  这意味着各模型的标准误可能偏乐观（显著性被高估），点估计在解释变量
-  外生时仍一致。改进方向见“局限与下一步”。
-- **影响点：** 最大 Cook 距离 0.097（2012-10-29，租量仅 22 辆次，
-  飓风 Sandy 影响期），远低于 0.5 的强影响参考线。这些极端日是真实事件
-  而非录入错误，删掉反而会低估恶劣天气的影响，因此**主分析保留全部样本**，
-  另做敏感性分析验证结论稳定性。
-
-## 结果
-
-### 模型比较
-
-| 模型 | 样本内 RMSE | R² | AIC | CV RMSE | CV MAE |
-|---|---:|---:|---:|---:|---:|
-| OLS（线性温度） | 815.4 | 0.823 | 11,899 | 833.0 | 608.9 |
-| OLS（二次温度） | 746.5 | 0.851 | 11,772 | 770.4 | 572.1 |
-| log-OLS（二次温度） | — | 0.783（log 尺度） | — | 737.0 | 548.3 |
-| Poisson（二次温度） | 665.5 | — | 96,958 | 685.0 | 504.6 |
-| **负二项（二次温度，主模型）** | 687.7 | — | **12,030** | 703.2 | 522.1 |
-
-注：AIC 只在同一似然口径内可比——Poisson 与负二项同为计数分布，可直接比较；
-OLS 的高斯似然 AIC 与计数模型不可比，表中列出仅为完整。log-OLS 的 R² 在
-log 尺度上，也不能与 OLS 原尺度 R² 直接比。CV MAPE 约 33%–43% 看似很高，
-是被极低租量日（如 22 辆次）主导的：负二项 CV MAE 522 约为日均租量的 11.6%，
-这才是更合理的相对误差读法。
-
-温度二次项的价值很直观：OLS 加入二次项后 CV RMSE 从 833 降到 770；
-线性温度模型会系统性高估严寒与酷暑日的租量。
-
-### 负二项模型效应解释
-
-对数连接下 exp(系数) 是乘数（IRR），下表换算为百分比变化，均表示
-“其他变量不变时”的条件关联（完整系数、标准误与置信区间见
-`outputs/coefficients_negative_binomial.csv`）：
-
-| 变量 | 百分比变化 | p 值 | 解读要点 |
-|---|---:|---:|---|
-| 2012 年 vs 2011 年 | +57.5% | <0.001 | 系统增长（用户/站点/车辆），非纯趋势 |
-| 春季 vs 冬季 | +28.0% | <0.001 | 同温度下的季节效应 |
-| 夏季 vs 冬季 | +34.8% | <0.001 | 同上 |
-| 秋季 vs 冬季 | +45.6% | <0.001 | 同温度下秋季最高（原始均值夏季最高，因夏季更热） |
-| 节假日 | −13.7% | 0.004 | 仅 21 天；通勤需求减少 |
-| 工作日 | +4.2% | 0.025 | 证据较弱：OLS/Poisson 中不显著，不宜过度强调 |
-| 雾/多云 vs 晴/少云 | −8.8% | <0.001 | |
-| 小雨雪等 vs 晴/少云 | −50.8% | <0.001 | 仅 21 天，量级可信、精确值需谨慎 |
-| 湿度每 +10 个百分点 | −5.1% | <0.001 | |
-| 风速每 +10 km/h | −12.5% | <0.001 | |
-
-温度效应不能只看一次项系数（+3.4%/°C 是 20°C 处的边际效应），
-必须结合二次项画曲线（图 3 右、`outputs/temperature_curve.csv`）：
-峰值约 26.4°C（delta 法 95% CI 25.2–27.7°C，落在观测温度范围内）；
-10°C 时乘数只有 20°C 的 0.55 倍，35°C 时比峰值低约 17.5%。
-
-一个值得注意的“反直觉”结果：原始均值夏季最高，但控制温度后秋季系数最大。
-这不是矛盾——夏季的高租量很大一部分由高温解释；在相同温度下，
-秋季（日照、开学季、活动安排等未观测因素）反而更利于骑行。
-这正是多变量模型相对分组均值的价值，也是面试中区分“原始差异”与
-“条件效应”的好例子。
-
-### 敏感性分析
-
-| 样本 | n | α | 2012 年效应 | 小雨雪等效应 | 工作日效应 | 温度峰值 |
-|---|---:|---:|---:|---:|---:|---:|
-| 全样本（主分析） | 731 | 0.0485 | +57.5% | −50.8% | +4.2% | 26.4°C |
-| 剔除 2012-10-29/30（Sandy） | 729 | 0.0384 | +58.6% | −48.9% | +4.5% | 26.5°C |
-| 剔除 Cook 距离前 10 天 | 721 | 0.0344 | +58.4% | −45.4% | +4.7% | 26.3°C |
-
-关键结论方向与量级稳定；极端日主要影响 α（波动大小）与降雨效应的精确值，
-不改变业务判断。这支持“保留真实极端日 + 报告敏感性”的处理，而不是删点。
-
-### 运营场景示例
-
-以“2012 年秋季、湿度 60%、风速 12 km/h”为典型日（`outputs/scenario_predictions.csv`）：
-
-| 场景 | 期望租量 | 近似 95% 预测区间 |
-|---|---:|---:|
-| 晴好工作日，25°C | 8,210 | 4,662–11,758 |
-| 同上但雾/多云 | 7,490 | 4,253–10,727 |
-| 同上但小雨雪等 | 4,039 | 2,291–5,786 |
-| 同上但降温至 10°C | 4,084 | 2,317–5,851 |
-| 同上但升温至 35°C | 6,806 | 3,864–9,748 |
-| 晴好节假日（非工作日），25°C | 6,801 | 3,862–9,741 |
-
-区间很宽是诚实的结果：它只用了负二项的均值-方差关系做正态近似，
-还没计入参数不确定性与自相关，上限甚至超过历史最大值 8,714。
-它传达的信息是：**日度租量的固有波动很大，投放决策应按区间与服务水平
-（如覆盖 80% 分位数）做缓冲，而不是把点预测当确定值。**
-
-## 业务建议
-
-以下建议都对应上文的具体数字，并标注适用边界；它们是**关联性证据**，
-不是因果实验结论，落地前应在目标城市用近期数据复核。
-
-1. **按温度分档投放，而不是按季节一刀切。** 需求峰值在约 26°C 附近：
-   20–28°C 晴好日是最高需求档，应保证车辆可用率与热门站点补车频次；
-   10°C 左右需求约为 20°C 的 55%，可下调投放、把运维窗口留给检修；
-   超过 32–35°C 需求回落约一到两成，不要按“夏天最热=需求最高”线性加车。
-2. **降雨日做“减半预案”，但保留应急供给。** 小雨雪等天气需求约减半，
-   可提前一天根据预报下调投放与调度班次；同时极端天气（如 Sandy 期间
-   租量跌至 22 辆次）需要单独的停运/安全预案，不能只靠回归系数。
-   雾/多云约 −9%，属于小幅下调档。
-3. **把湿度与风速纳入每日需求指数。** 两者都是可提前预报的变量：
-   湿度每高 10 个百分点约 −5%，风速每高 10 km/h 约 −12%。
-   把温度、天气、湿度、风速合成为一个乘数指数，比单看温度更贴近真实需求。
-4. **节假日与工作日区别排班，但别高估工作日效应。** 节假日约 −14%
-   （通勤需求减少），工作日仅约 +4% 且跨模型不稳健。排班应以
-   “节假日下调”为主信号，工作日效应只作小幅修正，并结合小时级数据
-   区分通勤高峰与休闲时段（日度数据看不到时段结构）。
-5. **用预测区间做库存缓冲。** 日租量固有波动大（α = 0.0485），
-   按期望值投放会有约一半日子缺车。应按目标服务水平取预测分布分位数，
-   并对缺车成本与闲置成本做权衡——这与电商备货的安全库存逻辑一致。
-6. **增长归因要拆开。** 2012 年 +57.5% 混杂了注册用户增长、站点与车辆扩张，
-   不能外推为“明年再涨 57%”。做预算时应把供给侧扩张与单车利用率分开建模，
-   否则会把供给增长误判为需求增长。
-
-## 局限与下一步
-
-- **时空代表性：** 数据是 2011–2012 年华盛顿特区一个系统，
-  结论不能直接搬到今天的中国城市或电商场景；可迁移的是方法与分析框架，
-  数字必须用目标场景数据重估。
-- **不是因果估计：** 没有价格、促销、站点密度、车辆供给、竞品等变量，
-  天气系数也可能吸收了未观测因素。租量还受供给上限截断
-  （无车可借时观测值低于真实需求），模型估计的是“实现租量”而非潜在需求。
-- **年度虚拟变量过于粗糙：** 只有一个 2012 年指示变量，吸收了全部年度变化；
-  更细的做法是月份趋势、注册用户规模等时变协变量。
-- **自相关未建模：** 残差一阶自相关约 0.39，标准误可能偏乐观。
-  下一步可用 HAC（Newey-West）标准误、加入滞后项或 Fourier 季节项，
-  或改用时间序列模型。
-- **验证方式偏乐观：** 随机五折 CV 存在时间泄漏。真正的预测评估应使用
-  滚动起点（rolling-origin）或按时间切分，并把天气预报误差计入。
-- **粒度可加深：** 数据集另有小时级文件（17,379 小时）。小时×工作日交互
-  能识别通勤双峰与休闲峰，站点级数据能支持调度优化；模型上可对比
-  GAM（温度平滑项）、梯度提升等非线性基准，并用分位数/预测区间评估
-  而不只看 RMSE。
-- **小样本类别：** 小雨雪等与节假日各只有 21 天，恶劣天气（weathersit=4）
-  从未出现，相关效应估计精度有限，极端天气决策不能只靠本模型。
-
-## 复现步骤
+## Reproduce
 
 ```bash
-# 1. 克隆后进入项目根目录，安装依赖（Python >= 3.10）
-pip install -r requirements.txt
-
-# 2. 运行分析（自动生成/覆盖 outputs/ 下全部结果表与图表，约十几秒）
-python src/analysis.py
+pip install -r requirements.txt   # Python >= 3.10
+python src/analysis.py            # writes outputs/ (CSVs, SVGs, summary.json)
+python -m unittest discover -s tests
 ```
 
-- 数据已随仓库提供（`data/day.csv`，57 KB，CC BY 4.0 署名见 `data/README.md`），
-  无需额外下载；脚本启动时会校验行数、日期唯一性、无缺失与
-  `cnt = casual + registered` 恒等式，校验失败直接报错。
-- 随机种子固定为 20261228，交叉验证结果可逐位复现；
-  README 中的每个数字都来自 `outputs/summary.json` 与各结果表，
-  可逐项核对。
-- 图表为 SVG（体积小、可缩放、文本可检索），在 GitHub 上可直接预览；
-  中文字体自动从系统字体中选择（Noto Sans CJK / 微软雅黑等）。
+Random seed is fixed (`20261228`) for the shuffled CV; the time-series CV
+is deterministic. Expected headline outputs: n = 731, Poisson dispersion
+≈ 114.3, NB α ≈ 0.0485, temperature peak ≈ 26.4 °C.
 
-## 文件结构
+## Repository layout
 
 ```
-bike-sharing-demand-analysis/
-├── README.md                  # 本文件：业务问题、方法、发现、建议、面试准备
-├── requirements.txt           # Python 依赖
-├── .gitignore
-├── data/
-│   ├── day.csv                # UCI Bike Sharing 日度数据（731 行，CC BY 4.0）
-│   └── README.md              # 数据来源、字段、许可与三处数据核对结论
-├── src/
-│   └── analysis.py            # 全部分析：校验、EDA、建模、诊断、敏感性、场景、绘图
-└── outputs/                   # 由脚本自动生成（已提交，便于直接查看）
-    ├── summary.json           # 关键数字汇总（README 数字出处）
-    ├── descriptive_statistics.csv
-    ├── group_means_season_weather.csv
-    ├── model_comparison.csv
-    ├── coefficients_ols.csv
-    ├── coefficients_poisson.csv
-    ├── coefficients_negative_binomial.csv
-    ├── vif.csv
-    ├── influential_points.csv
-    ├── sensitivity_analysis.csv
-    ├── temperature_curve.csv
-    ├── scenario_predictions.csv
-    ├── fig1_time_series.svg
-    ├── fig2_exploratory.svg
-    ├── fig3_nb_effects.svg
-    └── fig4_diagnostics.svg
+data/day.csv            committed copy of UCI daily data (CC BY 4.0)
+data/README.md          provenance, licence, field notes
+DATA_DICTIONARY.md      variable definitions and transformations
+src/analysis.py         full pipeline (cleaning, models, diagnostics, figures)
+outputs/                tables, figures, summary.json (regenerated by the script)
+tests/test_smoke.py     checks headline numbers in summary.json
 ```
 
-## 简历一行描述
+## Licence
 
-> 共享单车需求分析（Python）：基于 731 天 UCI 公开数据，用负二项回归量化
-> 天气与日历因素对日租量的乘数效应（温度峰值约 26.4°C、降雨约 −51%），
-> 完成泄漏控制、过度离散检验、VIF/异方差/自相关诊断与极端日敏感性分析，
-> 并输出可复现脚本与运营投放建议。
-
-简历两行版（项目经历条目）：
-
-> - **共享单车日租量需求分析**｜Python（pandas/scipy/matplotlib）｜个人项目
-> - 对比 OLS/log-OLS/Poisson/负二项四类模型（固定种子五折 CV），针对计数数据
->   过度离散（离散度 114）选用负二项为主模型；发现温度倒 U 形峰值约 26.4°C、
->   小雨雪天气租量约减半，据此给出分档投放与预测区间缓冲建议；
->   代码、结果表与图表全部可一键复现。
-
-## 3 分钟讲解提纲
-
-- **0:00–0:30 业务问题。** 运营每天决定投放多少车：投少了缺车丢单，
-  投多了成本上升。我想量化天气与日历因素对日租量的影响，
-  把结论变成可执行的投放分档——这和电商按天气/节假日备货是同一类问题。
-- **0:30–1:00 数据与防坑。** UCI 公开数据，华盛顿 2011–2012 共 731 天。
-  三个关键处理：`casual + registered = cnt`，必须排除防泄漏；
-  体感温度与温度相关 0.99，只留一个；季节编码与说明文本矛盾，
-  用月份交叉表核对后纠正。
-- **1:00–1:50 模型选择。** 日租量是计数且方差远大于均值，Poisson 离散度
-  高达 114，置信区间会假窄；对比 OLS、log-OLS、Poisson 后，
-  选负二项（α = 0.0485）作主模型，AIC 从 9.7 万降到 1.2 万。
-  温度用二次项捕捉倒 U 形。
-- **1:50–2:40 关键发现。** 温度峰值约 26.4°C，10→20°C 租量 +82%；
-  小雨雪约 −51%、雾/多云 −9%、风速每 +10 km/h 约 −12%；
-  控制温度后秋季系数最高，与原始均值夏季最高形成对照，
-  说明原始差异和条件效应的区别。
-- **2:40–3:00 稳健性与边界。** 剔除 Sandy 等极端日结论稳定；
-  但这是 2011–2012 年单个城市的关联性证据，不是因果，
-  随机 CV 也偏乐观，下一步会做滚动时间验证与小时级建模。
-
-## 可能被追问的问题与答法
-
-**Q1：为什么不用普通线性回归（OLS）？**
-OLS 的 R² 有 0.85，看起来不差，但残差异方差显著（BP 检验 p ≈ 6.4×10⁻¹⁰），
-且线性模型可能预测出负租量；更重要的是它假设误差方差恒定，
-而租量波动随水平放大。计数模型用对数连接保证预测为正，
-并用均值-方差关系刻画波动。我保留 OLS 作对照并报告 HC1 稳健标准误。
-
-**Q2：为什么不用 Poisson？负二项的 α 是什么意思？**
-Poisson 假设方差等于均值，本数据拟合后 Pearson 离散度 114.3，
-说明实际波动是 Poisson 假设的百倍量级，其置信区间严重偏窄。
-负二项 Var = μ + αμ²，α = 0.0485 表示超出 Poisson 的额外离散；
-μ = 4,504 时预测标准差约 990，与实际波动匹配。AIC 也从 96,958 降到 12,030。
-
-**Q3：CV 里 Poisson 的 RMSE（685）比负二项（703）还低，为什么主模型选负二项？**
-因为目标不同。Poisson 极大似然在均值设定正确时对点预测仍可较有效
-（拟极大似然），所以点预测略优不奇怪；但它的方差与区间完全不可信。
-本项目要做效应解释、置信区间与投放缓冲，需要方差结构正确的负二项。
-若目标纯粹是点预测，我会用滚动时间验证在 Poisson、负二项与梯度提升之间再选。
-
-**Q4：什么是目标泄漏？你怎么处理的？**
-`cnt` 恒等于 `casual + registered`，把两者作自变量等于把答案的一部分
-喂给模型，拟合会虚假完美、系数无意义。我只用它们做恒等式校验，
-建模时全部排除。电商场景里类似的坑是把“下单后才知道的字段”
-（如支付金额、履约状态）放进下单量预测。
-
-**Q5：温度和体感温度、季节之间共线性怎么处理？**
-体感温度与温度相关 0.992，只保留温度。季节与温度天然相关，
-最大 VIF 4.74（夏季），在可接受范围；保留两者是因为季节还包含日照、
-出行习惯等温度之外的信息，代价是系数必须按“控制另一方后”解读。
-温度中心化（减 20）也降低了与二次项的相关。
-
-**Q6：温度峰值 26.4°C 怎么算的？可信吗？**
-负二项对数均值对温度的导数为 b₁ + 2b₂(T−20)，令其为零得
-T = 20 − b₁/(2b₂) = 26.4°C；用 delta 法得 95% CI 25.2–27.7°C，
-且落在观测温度范围（2.4–35.3°C）内，不是外推。但二次曲线强制对称，
-真实形状可能不对称，下一步可用 GAM 样条验证。
-
-**Q7：异方差和自相关分别怎么发现、怎么应对？**
-异方差：残差-拟合值图呈喇叭形，Breusch-Pagan p ≈ 6.4×10⁻¹⁰，
-OLS 改用 HC1 稳健标准误。残差自相关：DW = 1.21、一阶相关 0.39，
-说明相邻日需求相关，标准误可能偏乐观、显著性被高估；
-改进可用 HAC 标准误或加入滞后/季节项。我在报告中明确标注了这一局限，
-没有假装独立性成立。
-
-**Q8：2012-10-29 租量只有 22，为什么不删掉这个异常点？**
-它是飓风 Sandy 期间的真实极端事件，不是录入错误；最大 Cook 距离 0.097
-也不算强影响点。删掉会系统性低估恶劣天气影响。我的做法是主分析保留，
-再报告剔除 Sandy 两天、剔除 Cook 距离前 10 天的敏感性结果，
-关键效应（降雨 −51%→−49%/−45%、峰值 26.4°C 基本不变）保持稳定。
-
-**Q9：工作日效应在负二项里显著（p = 0.025），OLS/Poisson 里不显著，信哪个？**
-都报、且降级解读。+4.2% 量级小、跨模型不稳健，加上残差自相关会让
-p 值偏乐观，所以我只把它当弱证据，业务建议以节假日 −14% 为主信号。
-日度数据还把通勤与休闲需求混在一起，小时级数据才能把工作日效应说清。
-
-**Q10：MAPE 高达 33%，模型是不是很差？**
-MAPE 被极低租量日主导：实际 22 辆次时误差几百辆次就是百分之几千。
-更合理的读法是 CV MAE 522，约为日均租量 4,504 的 11.6%。
-计数/需求预测里我会优先报告 MAE、RMSE 与区间覆盖率，MAPE 只作参考并说明原因。
-
-**Q11：这些系数是因果效应吗？能直接指导投放吗？**
-不能当因果。没有价格、供给、站点等变量，租量还受车辆供给上限截断，
-天气系数是控制已观测变量后的关联。它可以用于“给定天气预报的需求分档”
-这类预测型决策，但若要评估涨价、扩站等干预效果，需要实验或准实验设计。
-
-**Q12：随机五折 CV 有什么问题？你会怎么改？**
-时间序列随机分折会让相邻日同时出现在训练与测试集，自相关导致信息泄漏，
-精度偏乐观。我用它只做同口径模型相对比较；正式预测评估应改滚动起点验证，
-并把天气预报误差、节假日历提前量等真实约束纳入。
-
-**Q13：AIC 表里 OLS 是 11,772，比负二项 12,030 还低，是不是 OLS 更好？**
-不能这样比。OLS 的 AIC 来自高斯连续密度，负二项/Poisson 来自计数概率质量，
-似然口径不同。AIC 只在同口径内比较：Poisson 96,958 vs 负二项 12,030，
-负二项完胜；跨模型族比较用 CV 的 RMSE/MAE。
-
-**Q14：如果让你把这个项目升级一版，你先做什么？**
-三件事：换小时级数据加“小时×工作日”交互，识别通勤双峰；
-用滚动起点验证替代随机 CV，并报告预测区间覆盖率；
-加入供给侧变量（可用车辆、站点数）或至少用单车利用率作目标，
-把 2012 年的增长拆成供给扩张与真实需求两部分。
-
-## 说明
-
-- 本项目为**个人学习项目**，用于练习数据分析与建模并展示给潜在实习单位；
-  不是任何企业的生产系统，数字结论仅适用于所用公开数据。
-- **AI 辅助说明：** 本项目在整理代码结构、撰写文档与图表排版时使用了 AI 辅助；
-  分析设计、模型选择与全部结论由本人复核理解，脚本可完整复现文中每个数字。
-  面试时我可以逐项讲解方法与取舍。
-- 数据按 CC BY 4.0 使用并署名（见 `data/README.md`）；
-  代码与文档的再利用请先与作者确认。
+Code and documentation: MIT (see `LICENSE`). Dataset: CC BY 4.0,
+Fanaee-T (2013), UCI Machine Learning Repository.

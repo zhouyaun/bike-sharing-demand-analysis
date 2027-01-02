@@ -378,8 +378,53 @@ def cv_metrics(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+
+def time_series_cv_metrics(df: pd.DataFrame, n_folds: int = 4) -> pd.DataFrame:
+    """Expanding-window (walk-forward) evaluation respecting time order.
+
+    The first 60% of days form the initial training window; each fold then
+    tests on the next contiguous block and expands the training window.
+    Unlike shuffled k-fold, no future day is ever used to predict the past,
+    so this is the honest estimate for forward-looking use. Covariates are
+    same-day weather/calendar variables, i.e. this evaluates conditional
+    demand estimation given known weather, not a weather forecast.
+    """
+    y = df["cnt"].to_numpy(float)
+    methods = ["OLS (linear temp)", "OLS (quadratic temp)",
+               "log-OLS (quadratic temp)", "Poisson (quadratic temp)",
+               "Negative binomial (quadratic temp)"]
+    start = int(len(df) * 0.6)
+    edges = np.linspace(start, len(df), n_folds + 1).astype(int)
+    errors = {m: [] for m in methods}; actual = []
+    for k in range(n_folds):
+        train_idx = np.arange(0, edges[k]); test_idx = np.arange(edges[k], edges[k + 1])
+        train, test = df.iloc[train_idx], df.iloc[test_idx]
+        ytr, yte = y[train_idx], y[test_idx]; actual.append(yte)
+        for method in methods:
+            quad = "linear" not in method
+            Xtr, Xte = design(train, quad), design(test, quad)
+            if method.startswith("OLS"):
+                pred = Xte.to_numpy(float) @ ols_fit(Xtr, ytr)["beta"]
+            elif method.startswith("log"):
+                fit = ols_fit(Xtr, np.log(ytr))
+                pred = np.exp(Xte.to_numpy(float) @ fit["beta"]) * np.mean(np.exp(fit["resid"]))
+            elif method.startswith("Poisson"):
+                pred = np.exp(Xte.to_numpy(float) @ poisson_fit(Xtr, ytr)["beta"])
+            else:
+                pred = np.exp(Xte.to_numpy(float) @ nb_fit(Xtr, ytr)["beta"])
+            errors[method].append(yte - pred)
+    y_all = np.concatenate(actual); rows = []
+    for method, parts in errors.items():
+        err = np.concatenate(parts)
+        rows.append({"model": method, "ts_cv_rmse": float(np.sqrt(np.mean(err**2))),
+                     "ts_cv_mae": float(np.mean(np.abs(err))),
+                     "n_test_days": int(len(y_all)),
+                     "test_period_start": str(df["dteday"].iloc[start].date()),
+                     "test_period_end": str(df["dteday"].iloc[-1].date())})
+    return pd.DataFrame(rows)
+
 # ---------------------------------------------------------------------------
-# 图表（SVG：体积小、可缩放、文本可检索，适合 GitHub 展示）
+# Figures（SVG：体积小、可缩放、文本可检索，适合 GitHub 展示）
 # ---------------------------------------------------------------------------
 def save_svg(fig, name: str) -> None:
     fig.tight_layout()
@@ -409,7 +454,7 @@ def make_figures(df, ols, nb, nb_table, temp_curve, peak_c):
     )
     ax.set_ylabel("日租量（辆次）")
     ax.set_xlabel("日期")
-    ax.set_title("图 1  每日租量与趋势（2011-2012）")
+    ax.set_title("Figure 1. Daily rentals and 30-day trend (2011-2012)")
     ax.legend(frameon=False)
     ax.grid(alpha=0.2)
     save_svg(fig, "fig1_time_series.svg")
@@ -420,14 +465,14 @@ def make_figures(df, ols, nb, nb_table, temp_curve, peak_c):
         axes[0].scatter(sub["temp_c"], sub["cnt"], s=14, alpha=0.55, label=weather)
     axes[0].set_xlabel("温度（°C）")
     axes[0].set_ylabel("日租量（辆次）")
-    axes[0].set_title("温度与租量（按天气）")
+    axes[0].set_title("Temperature vs rentals (by weather)")
     axes[0].legend(frameon=False, fontsize=8)
     axes[0].grid(alpha=0.2)
     order = ["冬", "春", "夏", "秋"]
     axes[1].boxplot([df.loc[df.season_cn == s, "cnt"] for s in order], patch_artist=True)
     axes[1].set_xticklabels(order)
     axes[1].set_xlabel("季节")
-    axes[1].set_title("季节分布")
+    axes[1].set_title("Rentals by season")
     axes[1].grid(axis="y", alpha=0.2)
     order_w = ["晴/少云", "雾/多云", "小雨雪等"]
     axes[2].boxplot(
@@ -435,7 +480,7 @@ def make_figures(df, ols, nb, nb_table, temp_curve, peak_c):
     )
     axes[2].set_xticklabels(order_w)
     axes[2].set_xlabel("天气")
-    axes[2].set_title("天气分布")
+    axes[2].set_title("Rentals by weather")
     axes[2].grid(axis="y", alpha=0.2)
     save_svg(fig, "fig2_exploratory.svg")
 
@@ -457,7 +502,7 @@ def make_figures(df, ols, nb, nb_table, temp_curve, peak_c):
     axes[0].axvline(1, color="red", lw=1, ls="--")
     axes[0].set_yticks(y_pos, forest["term_cn"], fontsize=9)
     axes[0].set_xlabel("发生率比 IRR = exp(系数)（含 95% CI）")
-    axes[0].set_title("负二项模型：各因素的乘数效应")
+    axes[0].set_title("Negative binomial: multiplicative effects")
     axes[0].grid(axis="x", alpha=0.2)
 
     axes[1].plot(temp_curve["temp_c"], temp_curve["multiplier_vs_20c"], color="#17456b", lw=2)
@@ -473,7 +518,7 @@ def make_figures(df, ols, nb, nb_table, temp_curve, peak_c):
     )
     axes[1].set_xlabel("温度（°C）")
     axes[1].set_ylabel("相对 20°C 的租量乘数")
-    axes[1].set_title("温度效应：先升后降（二次项）")
+    axes[1].set_title("Temperature effect (quadratic)")
     axes[1].grid(alpha=0.2)
     save_svg(fig, "fig3_nb_effects.svg")
 
@@ -485,14 +530,14 @@ def make_figures(df, ols, nb, nb_table, temp_curve, peak_c):
     axes[0, 0].axhline(0, color="red", lw=1)
     axes[0, 0].set_xlabel("OLS 拟合值")
     axes[0, 0].set_ylabel("残差")
-    axes[0, 0].set_title("残差—拟合值（异方差）")
+    axes[0, 0].set_title("Residuals vs fitted (heteroskedasticity)")
     stats.probplot(std_resid, dist="norm", plot=axes[0, 1])
-    axes[0, 1].set_title("标准化残差 Q-Q 图")
+    axes[0, 1].set_title("Standardised residuals Q-Q plot")
     axes[1, 0].plot(df["dteday"], resid, lw=0.8)
     axes[1, 0].axhline(0, color="red", lw=1)
     axes[1, 0].set_xlabel("日期")
     axes[1, 0].set_ylabel("OLS 残差")
-    axes[1, 0].set_title("残差时间序列（自相关）")
+    axes[1, 0].set_title("Residuals over time (autocorrelation)")
     axes[1, 1].scatter(nb["fitted"], df["cnt"], s=16, alpha=0.55)
     lims = [0, max(nb["fitted"].max(), df["cnt"].max()) * 1.05]
     axes[1, 1].plot(lims, lims, color="red", lw=1)
@@ -500,7 +545,7 @@ def make_figures(df, ols, nb, nb_table, temp_curve, peak_c):
     axes[1, 1].set_ylim(lims)
     axes[1, 1].set_xlabel("负二项模型拟合值")
     axes[1, 1].set_ylabel("实际日租量")
-    axes[1, 1].set_title("实际值—拟合值（负二项）")
+    axes[1, 1].set_title("Actual vs fitted (negative binomial)")
     for ax in axes.ravel():
         ax.grid(alpha=0.2)
     save_svg(fig, "fig4_diagnostics.svg")
@@ -564,7 +609,10 @@ def main() -> None:
              "aic": nb["aic"], "bic": nb["bic"]},
         ]
     ).merge(cv_metrics(df), on="model", how="left")
+    ts_cv = time_series_cv_metrics(df)
+    comparison = comparison.merge(ts_cv, on="model", how="left")
     write_csv(comparison, "model_comparison.csv")
+    write_csv(ts_cv, "time_series_cv.csv")
 
     ols_table = coef_table(X_quad.columns, ols_quad)
     pois_table = coef_table(X_quad.columns, pois, exponentiate=True)
@@ -664,12 +712,12 @@ def main() -> None:
         return mu, sd
 
     scenario_defs = [
-        ("典型晴好工作日（2012 秋，25°C）", dict(temp_c=25)),
-        ("同上但雾/多云", dict(temp_c=25, weather="mist")),
-        ("同上但小雨雪等", dict(temp_c=25, weather="light_rain_snow")),
-        ("同上但降温至 10°C", dict(temp_c=10)),
-        ("同上但升温至 35°C", dict(temp_c=35)),
-        ("典型晴好节假日（2012 秋，25°C，非工作日）",
+        ("Typical clear working day (autumn 2012, 25C)", dict(temp_c=25)),
+        ("Same, but mist/cloud", dict(temp_c=25, weather="mist")),
+        ("Same, but light rain/snow", dict(temp_c=25, weather="light_rain_snow")),
+        ("Same, but 10C", dict(temp_c=10)),
+        ("Same, but 35C", dict(temp_c=35)),
+        ("Typical clear holiday (autumn 2012, 25C, non-working day)",
          dict(temp_c=25, workingday=0, holiday=1)),
     ]
     scenario_rows = []
@@ -762,6 +810,7 @@ def main() -> None:
         },
         "vif_max": {"term": str(vif.iloc[0]["term"]), "vif": float(vif.iloc[0]["vif"])},
         "model_comparison": comparison.to_dict(orient="records"),
+        "time_series_cv_note": "Expanding-window CV (train on past, test on next block); shuffled 5-fold CV is interpolation only and optimistic under autocorrelation.",
         "sensitivity": sensitivity.to_dict(orient="records"),
         "scenarios": scenarios.to_dict(orient="records"),
     }

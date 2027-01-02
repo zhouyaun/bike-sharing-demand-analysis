@@ -1,0 +1,6 @@
+model,ts_cv_rmse,ts_cv_mae,n_test_days,test_period_start,test_period_end
+OLS (linear temp),1150.33,905.129,293,2012-03-14,2012-12-31
+OLS (quadratic temp),1043.58,815.359,293,2012-03-14,2012-12-31
+log-OLS (quadratic temp),1428.89,1118.46,293,2012-03-14,2012-12-31
+Poisson (quadratic temp),1167.87,896.476,293,2012-03-14,2012-12-31
+Negative binomial (quadratic temp),1297.28,1004.4,293,2012-03-14,2012-12-31
